@@ -26,18 +26,25 @@
    - Malformed input -- currently only an unterminated quoted field -- raises
      `Csv`.
 
+   A double-quote, CR or LF cannot be the delimiter: every function raises
+   `Csv` when given one.
+
    Writing
    -------
    - Fields are joined with `delim` and records with the configured line
      ending (CRLF by default, per RFC 4180).
    - A field is quoted iff it contains `delim`, a double-quote, CR or LF;
-     embedded quotes are escaped by doubling. Other fields are emitted as-is.
+     embedded quotes are escaped by doubling. Other fields are emitted as-is,
+     except that a record of one empty field is written `""`, since a blank
+     final line would read back as no record.
+   - A record with no fields has no CSV representation and raises `Csv`.
    - `write` does not append a trailing line ending after the final record,
      so `parse (write rows) = rows` holds (see the README round-trip note). *)
 
 signature CSV =
 sig
-  (* Raised on malformed input (e.g. an unterminated quoted field). *)
+  (* Raised on malformed input (e.g. an unterminated quoted field), on an
+     invalid delimiter, and by the writers on a record with no fields. *)
   exception Csv of string
 
   type field = string

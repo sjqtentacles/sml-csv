@@ -18,11 +18,18 @@ struct
   val cr    = #"\r"
   val lf    = #"\n"
 
+  (* A quote, CR or LF cannot separate fields: each already has a meaning in
+     the format, so text using one as the delimiter would not read back. *)
+  fun checkDelim c =
+    if c = quote orelse c = cr orelse c = lf
+    then raise Csv "invalid delimiter" else ()
+
   (* Parse the whole input into a list of records. The result never
      contains a spurious trailing empty record produced by a final record
      separator; a wholly empty input yields []. *)
   fun parseAll delim input : row list =
     let
+      val () = checkDelim delim
       val n = String.size input
       fun at i = String.sub (input, i)
 
@@ -148,8 +155,13 @@ struct
 
   fun writeWith { delim, newline } rows =
     let
+      val () = checkDelim delim
       val sep = String.str delim
-      fun writeRow r = String.concatWith sep (List.map (escapeField delim) r)
+      (* A lone empty field is quoted: as a blank final line it would read back
+         as no record at all. A record of no fields has no CSV form. *)
+      fun writeRow [] = raise Csv "record with no fields"
+        | writeRow [""] = "\"\""
+        | writeRow r = String.concatWith sep (List.map (escapeField delim) r)
     in
       String.concatWith (newlineStr newline) (List.map writeRow rows)
     end
