@@ -75,7 +75,7 @@ val tsv = Csv.parseRows #"\t" "a\tb\nc\td"   (* [["a","b"],["c","d"]] *)
 | `parseNamed : {delim} -> string -> (string * string) list list` | Map records against the first record as header. |
 | `write : {delim} -> row list -> string` | Serialize; CRLF between records. |
 | `writeWith : {delim, newline} -> row list -> string` | Serialize with `CRLF` or `LF`. |
-| `exception Csv of string` | Raised on malformed input. |
+| `exception Csv of string` | Raised on malformed input, an invalid delimiter (`"`, CR or LF), or writing a record with no fields. |
 
 ## RFC 4180 notes & decisions
 
@@ -92,7 +92,10 @@ val tsv = Csv.parseRows #"\t" "a\tb\nc\td"   (* [["a","b"],["c","d"]] *)
   *not* append a trailing line ending, so `parseRows delim (write {delim} rows)
   = rows`. Use `writeWith` to choose `LF` instead.
 - **Quoting on write.** A field is quoted iff it contains the delimiter, a
-  double-quote, CR or LF; embedded quotes are doubled.
+  double-quote, CR or LF; embedded quotes are doubled. A record of one empty
+  field is written `""`, because a blank final line would read back as no
+  record. A record with no fields has no CSV form and raises `Csv`.
+- **Delimiter.** `"`, CR and LF are rejected with `Csv` by every function.
 - **Errors.** An unterminated quoted field (or text after a closing quote)
   raises `Csv`.
 

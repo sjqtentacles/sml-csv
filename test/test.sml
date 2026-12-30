@@ -104,6 +104,34 @@ struct
           roundTripCases
       val () = check "round-trip parse (write rows) = rows" rtOk
 
+      val () = section "write: blank records"
+      fun writeC rows = Csv.write { delim = comma } rows
+      val () = checkString "lone empty field is quoted" ("\"\"", writeC [[""]])
+      val () = checkRows "[[\"\"]] round-trips" ([[""]], parseC (writeC [[""]]))
+      val () = checkRows "final blank record round-trips"
+                 ([["a"], [""]], parseC (writeC [["a"], [""]]))
+      val () = checkRows "inner blank records round-trip (LF)"
+                 ([[""], [""], ["b"]],
+                  parseC (Csv.writeWith { delim = comma, newline = Csv.LF } [[""], [""], ["b"]]))
+      val () = checkString "two empty fields stay unquoted" (",", writeC [["", ""]])
+      val () = checkString "no records" ("", writeC [])
+      val () = checkRaises "record with no fields" (fn () => writeC [["a"], [], ["b"]])
+
+      val () = section "invalid delimiters"
+      fun rejects f = (ignore (f ()); false) handle Csv.Csv "invalid delimiter" => true
+      val () =
+        List.app
+          (fn (name, d) =>
+             ( check (name ^ ": parseRows") (rejects (fn () => Csv.parseRows d "a"))
+             ; check (name ^ ": parse")
+                 (rejects (fn () => Csv.parse { delim = d, hasHeader = true } ""))
+             ; check (name ^ ": parseNamed")
+                 (rejects (fn () => Csv.parseNamed { delim = d } "a"))
+             ; check (name ^ ": write") (rejects (fn () => Csv.write { delim = d } [["", "a"]]))
+             ; check (name ^ ": writeWith")
+                 (rejects (fn () => Csv.writeWith { delim = d, newline = Csv.LF } [])) ))
+          [("quote", #"\""), ("CR", #"\r"), ("LF", #"\n")]
+
       val () = section "ragged rows"
       val () = checkRows "ragged preserved"
                  ([["a", "b", "c"], ["d"], ["e", "f"]], parseC "a,b,c\nd\ne,f")
@@ -139,22 +167,9 @@ struct
           , (5, Check.pure (Char.chr 10))   (* LF *)
           ]
       val genField = Check.stringOf genFieldChar
-      (* Rows have at least one field: `write` of a zero-field row produces
-         "", and a blank input line parses back to a single empty-string
-         field (see csv.sig), so a truly empty row can never round-trip. *)
+      (* Rows have at least one field: `write` rejects a zero-field row. *)
       val genRow = Check.nonEmptyListOf genField
-      (* A trailing row that is exactly one empty field contributes nothing
-         but a bare record separator to `write`'s output, so it is
-         textually indistinguishable from "no trailing record" and gets
-         swallowed by the "a single trailing record separator does NOT
-         produce a spurious empty final record" rule on reparse (csv.sig).
-         `parse (write rows) = rows` therefore cannot hold whenever the last
-         row is [""]; exclude that one degenerate shape. *)
-      fun lastRowIsBlank rows =
-        case List.rev rows of
-            (r :: _) => r = [""]
-          | [] => false
-      val genRows = Check.filter (fn rows => not (lastRowIsBlank rows)) (Check.listOf genRow)
+      val genRows = Check.listOf genRow
 
       fun showRows rs =
         "[" ^ String.concatWith ";"
